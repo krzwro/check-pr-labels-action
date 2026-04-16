@@ -1,0 +1,40 @@
+name: Check PR labels
+description: "Check PR for expected labels for release"
+
+inputs:
+  gh_token:
+    description: "github token"
+    required: true
+outputs:
+  version:
+    description: Released version
+    value: ${{ steps.release.outputs.tag_name }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Check PR labels
+      id: check_pr_label
+      env:
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        OWNER: ${{ github.repository_owner }}
+        REPO: ${{ github.event.repository.name }}
+        GITHUB_TOKEN: ${{ inputs.gh_token }}
+      shell: bash
+      run: |
+        URL="https://api.github.com/repos/${OWNER}/${REPO}/pulls/${PR_NUMBER}"
+        LABELS=$(curl -s -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+          -H "Accept: application/vnd.github+json" \
+          "${URL}" \
+          | jq -r '.labels[] | select(.name=="minor" or .name=="major" or .name=="patch" or .name=="no-release") | .name')
+        NUMBER_OF_LABELS=$(echo "${LABELS}" | wc -w)
+        if [ "${NUMBER_OF_LABELS}" -eq "1" ] ; then
+          echo "Found: ${LABELS}"
+          echo "release-type=${LABELS}" >> "${GITHUB_OUTPUT}"
+        elif [ "${NUMBER_OF_LABELS}" -gt "1" ] ; then
+          echo "::error ::Too many release type labels: $( echo "${LABELS}" | tr '\n' ' ' )"
+          exit 1
+        else
+          echo "::error ::No release type labels found(patch/minor/major/no-release)"
+          exit 2
+        fi
